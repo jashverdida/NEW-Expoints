@@ -117,8 +117,21 @@ supabase/schema.sql    ← tables, triggers, RLS, the post_feed view, storage
 supabase/seed.sql      ← 30 games to start the catalogue
 ```
 
-Already have a database from before? Also run everything in
-`supabase/migrations/` in filename order.
+`schema.sql` already includes every migration, so a fresh project needs
+nothing else.
+
+Already have a database from before? Run everything in `supabase/migrations/`
+in filename order instead. Each file is idempotent, so re-running one is safe.
+`003-integrity-and-moderation.sql` closes the post-then-delete EXP exploit,
+validates replies, makes usernames unique case-insensitively, puts size limits
+on uploads, and notifies admins about new reports.
+`004-security-hardening.sql` locks the database down against direct API
+abuse (see [Security](#security)).
+
+> [!WARNING]
+> `004` hardcodes this project's Storage URL in `app_storage_base()`. If you
+> point the app at a different Supabase project, change that one line first,
+> or every avatar and image upload will be refused.
 
 ### 3. Configure
 
@@ -158,17 +171,62 @@ update profiles set role = 'admin' where username = 'YourUsername';
 ## Deploying to Vercel
 
 1. Import the repo at [vercel.com/new](https://vercel.com/new).
-2. Add the four environment variables. Set `NEXT_PUBLIC_SITE_URL` to your
-   production domain.
-3. Deploy.
+2. Set **Root Directory** to this folder if the repo contains anything else.
+3. Add the environment variables. Either set `NEXT_PUBLIC_SITE_URL` to your
+   production domain (e.g. `https://expoints.vercel.app`) or leave it unset —
+   production then uses Vercel's own production domain automatically. Never
+   copy `http://localhost:3000` from `.env.local`: confirmation and reset
+   emails would link to localhost.
+4. Deploy.
 
 > [!IMPORTANT]
 > In Supabase → **Authentication → URL Configuration**, set the Site URL to your
-> Vercel domain and add `https://your-domain/auth/callback` to **Redirect URLs**.
+> Vercel domain and add `https://your-domain/auth/callback` to **Redirect URLs**
+> (add `https://*-your-team.vercel.app/auth/callback` too if you test sign-up on
+> preview deployments).
 > Email confirmation and password resets fail silently until you do.
 
 Everything is serverless-compatible: no filesystem writes, no long-lived
 connections, no session files on disk.
+
+## Security
+
+The anon key ships in every browser, so anyone can skip the app and talk to
+the database API directly. The database therefore enforces everything itself:
+
+- **Row-level security** on every table, plus **guard triggers** that make
+  counters (stars, views, hot score, EXP) and moderation fields server-owned.
+- **No public RPCs** except `bump_view_count`, `upsert_game` (signed-in only)
+  and the policy helpers. New functions must be revoked from `public, anon,
+  authenticated` explicitly (see the rule at the end of migration `004`).
+- **Rate limits** in the database on posts, comments, stars, bookmarks,
+  reports and new games. Sign-in, sign-up and password reset are throttled
+  per client IP and per e-mail (hashed) through `auth_throttle`.
+- **Uploads** must live in the uploader's own Storage folder. Off-site image
+  URLs are refused by the database, not just the app.
+- **Ban details** are column-locked. Only the banned user and admins see them.
+- **Headers:** a per-request nonce CSP (`src/middleware.ts`), HSTS,
+  `X-Frame-Options: DENY`, COOP, a locked-down Permissions-Policy, no
+  `X-Powered-By`. Auth cookies are `Secure` in production.
+- **The service-role key** lives only in `src/lib/supabase/admin.ts`, which
+  imports `server-only`, so the build fails if client code ever reaches it.
+
+### Before going live
+
+In the **Supabase dashboard**:
+
+1. Run `supabase/migrations/004-security-hardening.sql` on existing projects.
+2. **Authentication → Providers → Email:** keep *Confirm email* on and set the
+   minimum password length to 8.
+3. **Authentication → Attack Protection:** turn on leaked-password protection
+   (Pro plan) and CAPTCHA (Cloudflare Turnstile) if bots show up.
+4. **Authentication → Rate Limits:** keep the e-mail limits low.
+5. **Settings → API:** never paste the `service_role` key anywhere except the
+   Vercel environment variable `SUPABASE_SERVICE_ROLE_KEY`. If it ever leaks,
+   rotate it at once.
+
+In **Vercel**, mark `SUPABASE_SERVICE_ROLE_KEY` as *Sensitive*, and scope it to
+Production (and Preview only if previews need admin actions).
 
 ---
 

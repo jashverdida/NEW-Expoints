@@ -385,8 +385,8 @@ body::after {
       color-mix(in oklab, var(--color-royal) 34%, transparent),
       color-mix(in oklab, var(--color-abyss) 92%, transparent)
     );
-    backdrop-filter: blur(20px) saturate(150%);
     -webkit-backdrop-filter: blur(20px) saturate(150%);
+    backdrop-filter: blur(20px) saturate(150%);
     border-bottom: 1px solid color-mix(in oklab, var(--color-brand-300) 15%, transparent);
   }
 
@@ -424,8 +424,8 @@ body::after {
       color-mix(in oklab, var(--color-void) 60%, transparent),
       color-mix(in oklab, var(--color-abyss) 94%, transparent)
     );
-    backdrop-filter: blur(18px) saturate(140%);
     -webkit-backdrop-filter: blur(18px) saturate(140%);
+    backdrop-filter: blur(18px) saturate(140%);
   }
 
   /* Accent filament along the top edge, mirroring the one under the header.
@@ -481,8 +481,8 @@ body::after {
       color-mix(in oklab, var(--color-brand-900) 46%, transparent),
       color-mix(in oklab, var(--color-void) 78%, transparent)
     );
-    backdrop-filter: blur(18px) saturate(140%);
     -webkit-backdrop-filter: blur(18px) saturate(140%);
+    backdrop-filter: blur(18px) saturate(140%);
     border: 1px solid color-mix(in oklab, var(--color-brand-300) 16%, transparent);
     box-shadow:
       0 1px 0 0 color-mix(in oklab, #fff 8%, transparent) inset,
@@ -495,8 +495,8 @@ body::after {
       color-mix(in oklab, var(--color-royal) 62%, transparent),
       color-mix(in oklab, var(--color-deep) 88%, transparent)
     );
-    backdrop-filter: blur(24px) saturate(160%);
     -webkit-backdrop-filter: blur(24px) saturate(160%);
+    backdrop-filter: blur(24px) saturate(160%);
     border: 1px solid color-mix(in oklab, var(--color-brand-300) 22%, transparent);
     box-shadow:
       0 1px 0 0 color-mix(in oklab, #fff 10%, transparent) inset,
@@ -588,13 +588,18 @@ body::after {
        over a gold or ember page no matter what else had been themed. The alpha
        figures are the ones the blur note below is written about; only the hue
        is coming from the section now. */
+    /* Near-opaque on purpose. Popovers that open inside the top bar can't
+       blur the page under them: the bar has its own backdrop-filter, which
+       makes it the "backdrop root" for everything inside it, so their blur
+       only ever sees the bar. At 88% the feed read straight through the
+       notification list on phones. */
     background: linear-gradient(
       165deg,
-      color-mix(in oklab, var(--color-royal) 88%, transparent),
-      color-mix(in oklab, var(--color-void) 92%, transparent)
+      color-mix(in oklab, var(--color-royal) 96%, transparent),
+      color-mix(in oklab, var(--color-void) 98%, transparent)
     );
-    backdrop-filter: blur(40px) saturate(170%);
     -webkit-backdrop-filter: blur(40px) saturate(170%);
+    backdrop-filter: blur(40px) saturate(170%);
     border: 1px solid color-mix(in oklab, var(--color-brand-300) 22%, transparent);
     box-shadow:
       0 1px 0 0 color-mix(in oklab, #fff 10%, transparent) inset,
@@ -640,7 +645,18 @@ body::after {
     -webkit-background-clip: text;
     background-clip: text;
     -webkit-text-fill-color: transparent;
-    animation: text-shimmer 11s linear infinite;
+    /* One sweep as the text arrives, and again on hover — not a loop. The
+       sweep animates background-position, which is a repaint every frame and
+       can't be handed to the compositor; nine of these looping forever were
+       half of what made the landing page stutter. */
+    animation: text-shimmer 2.6s cubic-bezier(0.4, 0, 0.2, 1) 0.3s 1 both;
+  }
+
+  /* The shorthand on purpose: it also resets animation-timeline, so headings
+     that sweep on scroll (see the landing block) still replay on hover. */
+  :is(a, button, .group):hover .text-gradient,
+  .text-gradient:hover {
+    animation: text-shimmer-again 1.6s cubic-bezier(0.4, 0, 0.2, 1) 1 both;
   }
 
   .text-gradient-exp {
@@ -656,7 +672,14 @@ body::after {
     -webkit-background-clip: text;
     background-clip: text;
     -webkit-text-fill-color: transparent;
-    animation: text-shimmer 9s linear infinite;
+    animation: text-shimmer 2.2s cubic-bezier(0.4, 0, 0.2, 1) 0.5s 1 both;
+  }
+
+  /* The shorthand on purpose: it also resets animation-timeline, so headings
+     that sweep on scroll (see the landing block) still replay on hover. */
+  :is(a, button, .group):hover .text-gradient-exp,
+  .text-gradient-exp:hover {
+    animation: text-shimmer-again 1.6s cubic-bezier(0.4, 0, 0.2, 1) 1 both;
   }
 
   /* Static variant for dense UI, where animated text is a distraction. */
@@ -678,7 +701,8 @@ body::after {
      animation) are set inline; these constants live here so the browser's
      style normalisation can't cause a hydration mismatch. */
   .glyph {
-    filter: drop-shadow(0 0 7px rgba(56, 160, 255, 0.45));
+    /* No filter here on purpose — see the glow underlay in Glyphs.tsx. */
+    overflow: visible;
     will-change: transform, opacity;
   }
 
@@ -842,6 +866,113 @@ body::after {
    ═══════════════════════════════════════════════════════════════════════════ */
 
 @keyframes text-shimmer {
+  from { background-position: 0% center; }
+  to { background-position: 220% center; }
+}
+
+/* ── Review score slider ────────────────────────────────────────────────────
+   24px tall to the finger, 8px tall to the eye: the padding is hit area and
+   background-clip (set inline with the fill gradient) paints only the middle.
+   --thumb carries the verdict colour. */
+.score-range {
+  height: 1.5rem;
+  width: 100%;
+  padding-block: 0.5rem;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  background-color: transparent;
+  border-radius: 9999px;
+  outline: none;
+}
+.score-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 1.375rem;
+  width: 1.375rem;
+  border-radius: 9999px;
+  background: #fff;
+  border: 3px solid var(--thumb, var(--color-brand-400));
+  box-shadow: 0 0 14px -2px var(--thumb, var(--color-brand-400));
+  transition: transform 0.15s ease;
+}
+.score-range::-moz-range-thumb {
+  height: 1rem;
+  width: 1rem;
+  border-radius: 9999px;
+  background: #fff;
+  border: 3px solid var(--thumb, var(--color-brand-400));
+  box-shadow: 0 0 14px -2px var(--thumb, var(--color-brand-400));
+}
+.score-range::-moz-range-track {
+  background: transparent;
+}
+.score-range:active::-webkit-slider-thumb {
+  transform: scale(1.15);
+}
+.score-range:focus-visible::-webkit-slider-thumb {
+  outline: 2px solid var(--color-brand-200);
+  outline-offset: 2px;
+}
+
+/* ── Pixel panda (components/landing/PixelPanda.tsx) ─────────────────────── */
+.font-pixel {
+  font-family: var(--font-pixel), var(--font-mono);
+  letter-spacing: 0.02em;
+  text-shadow: 2px 2px 0 #050b1e, -1px -1px 0 #050b1e, 1px -1px 0 #050b1e, -1px 1px 0 #050b1e;
+}
+
+/* Two-frame sprite idle: drop one sprite pixel (1/42 of the art), hold, rise. */
+.panda-idle {
+  animation: panda-idle 2.6s steps(1, end) infinite;
+}
+@keyframes panda-idle {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(calc(100% / 42)); }
+}
+
+.panda-lightbar {
+  animation: panda-lightbar 2.2s ease-in-out infinite;
+}
+@keyframes panda-lightbar {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+.pixel-spark {
+  animation: pixel-spark 760ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+@keyframes pixel-spark {
+  0% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  70% { opacity: 1; }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.4); }
+}
+
+.exp-pop {
+  animation: exp-pop 1s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+@keyframes exp-pop {
+  0% { opacity: 0; transform: translate(-50%, 10px) scale(0.7); }
+  15% { opacity: 1; transform: translate(-50%, -6px) scale(1.1); }
+  30% { transform: translate(-50%, -12px) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -64px) scale(1); }
+}
+
+.exp-pop-level {
+  animation: exp-pop-level 1.7s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+@keyframes exp-pop-level {
+  0% { opacity: 0; transform: translate(-50%, 12px) scale(0.5); }
+  14% { opacity: 1; transform: translate(-50%, -10px) scale(1.25); }
+  24% { transform: translate(-50%, -6px) scale(1); }
+  80% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -48px) scale(1); }
+}
+
+/* Identical frames under a second name: switching animation-name is what makes
+   the browser replay the sweep on hover. */
+@keyframes text-shimmer-again {
+  from { background-position: 0% center; }
   to { background-position: 220% center; }
 }
 
@@ -947,9 +1078,11 @@ body::after {
 }
 
 /* Ranks — light shafts breathing in a trophy hall. */
+/* Opacity only: the rays are blurred, and scaling a blurred element makes the
+   browser re-rasterise the blur every frame. */
 @keyframes ray-breathe {
-  0%, 100% { opacity: 0.4; transform: skewX(-8deg) scaleY(1); }
-  50% { opacity: 0.9; transform: skewX(-8deg) scaleY(1.06); }
+  0%, 100% { opacity: 0.4; }
+  50% { opacity: 0.9; }
 }
 
 /* Settings — obsidian orbs climbing out of the dark.
@@ -1211,6 +1344,88 @@ body::after {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
+   Landing — scroll-driven reveals, arcade floor, card spotlight
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/*
+ * Reveal on scroll, with no JavaScript.
+ *
+ * Driven by the element's own position in the viewport (animation-timeline:
+ * view()), so it runs on the compositor and never blocks the main thread.
+ * Browsers without scroll timelines skip the whole block and simply show the
+ * content — nothing is ever hidden waiting for a script.
+ *
+ * `translate` / `scale` rather than `transform`, so the reveal never fights a
+ * card's own hover lift (.card-interactive animates `transform`).
+ */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .reveal {
+      animation: reveal-up linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 80%;
+    }
+
+    /* Section headlines sweep their shine as they scroll in, instead of on a
+       timer that finished long before anyone scrolled down to see it. */
+    section[id] :is(.text-gradient, .text-gradient-exp) {
+      animation-timeline: view();
+      animation-range: entry 40% cover 55%;
+      animation-delay: 0s;
+      animation-duration: auto;
+    }
+  }
+}
+
+@keyframes reveal-up {
+  from {
+    opacity: 0;
+    translate: 0 calc(26px + var(--reveal-shift, 0px));
+    scale: 0.985;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
+  }
+}
+
+:root:has([data-motion="reduced"]) .reveal {
+  animation: none !important;
+}
+
+/* The floor under the hero panda: a receding grid that fades into the dark. */
+.arcade-floor {
+  transform: rotateX(64deg);
+  background-image:
+    linear-gradient(color-mix(in oklab, var(--color-brand-400) 42%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in oklab, var(--color-brand-400) 42%, transparent) 1px, transparent 1px);
+  background-size: 44px 44px;
+  background-position: center bottom;
+  -webkit-mask-image: radial-gradient(ellipse 55% 95% at 50% 100%, #000 15%, transparent 72%);
+  mask-image: radial-gradient(ellipse 55% 95% at 50% 100%, #000 15%, transparent 72%);
+}
+
+/* Pointer-following glow; positions come from <Spotlight>. */
+.spotlight-card {
+  position: relative;
+}
+.spotlight-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.35s ease;
+  background:
+    radial-gradient(340px circle at var(--mx, 50%) var(--my, 0%), color-mix(in oklab, var(--color-brand-400) 16%, transparent), transparent 62%);
+}
+.spotlight-card:hover::after {
+  opacity: 1;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
    Accessibility — honour reduced motion everywhere
    ═══════════════════════════════════════════════════════════════════════════ */
 
@@ -1294,8 +1509,8 @@ body::after {
   position: fixed;
   inset: 0;
   background: color-mix(in oklab, var(--color-abyss) 82%, transparent);
-  backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
 }
 
 .manual-dialog {

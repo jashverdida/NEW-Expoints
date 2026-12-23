@@ -13,9 +13,10 @@ import { CommentForm } from "@/components/comments/CommentForm";
 import { CommentThread } from "@/components/comments/CommentThread";
 import { GuestCommentBar } from "@/components/auth/GuestPrompt";
 import { PostCard } from "@/components/post/PostCard";
+import { PostMenu } from "@/components/post/PostMenu";
 import { createClient } from "@/lib/supabase/server";
 import { getComments, getCurrentProfile, getFeed, getPost } from "@/lib/queries";
-import { compactNumber, excerpt, formatDate, readingTime, timeAgo } from "@/lib/utils";
+import { compactNumber, excerpt, formatDate, readingTime } from "@/lib/utils";
 
 export async function generateMetadata({
   params,
@@ -41,7 +42,7 @@ export async function generateMetadata({
 export default async function PostPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const postId = Number(id);
-  if (!Number.isFinite(postId)) notFound();
+  if (!Number.isInteger(postId) || postId <= 0) notFound();
 
   const [post, viewer] = await Promise.all([getPost(postId), getCurrentProfile()]);
   if (!post) notFound();
@@ -62,19 +63,22 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
    * SET view_count = view_count + 1, which avoids the lost-update race a
    * read-then-write from the app would have.
    */
+  // The client is created here, not inside the callback: Next forbids reading
+  // cookies inside after(), and doing so made every view-count bump throw.
+  const viewCounter = await createClient();
   after(async () => {
-    const supabase = await createClient();
-    await supabase.rpc("bump_view_count", { p_post_id: postId });
+    await viewCounter.rpc("bump_view_count", { p_post_id: postId });
   });
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-6 sm:px-6">
+      {/* /feed needs an account, so guests go back to the public reviews. */}
       <Link
-        href="/feed"
+        href={viewer ? "/feed" : "/discover"}
         className="group mb-5 inline-flex items-center gap-2 text-sm font-semibold text-ink-muted transition-colors hover:text-ink"
       >
         <ArrowLeft className="h-4 w-4 transition-transform group-hover:-translate-x-0.5" />
-        Back to feed
+        {viewer ? "Back to feed" : "More reviews"}
       </Link>
 
       {post.is_hidden && (
@@ -98,13 +102,14 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
 
         <div className="flex items-start gap-4">
           <div className="min-w-0 flex-1">
-            <h1 className="font-display text-2xl font-extrabold leading-tight tracking-tight sm:text-4xl">
+            <h1 className="break-words font-display text-2xl font-extrabold leading-tight tracking-tight sm:text-4xl">
               {post.title}
             </h1>
           </div>
           {post.rating !== null && (
             <RatingBadge rating={post.rating} size="lg" className="shrink-0" />
           )}
+          <PostMenu post={post} viewer={viewer} onPage />
         </div>
 
         {/* ── Author ── */}
@@ -141,7 +146,7 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
         </div>
 
         {/* ── Body ── */}
-        <div className="mt-6 whitespace-pre-line text-[0.98rem] leading-[1.75] text-ink-muted sm:text-base">
+        <div className="mt-6 whitespace-pre-line break-words text-[0.98rem] leading-[1.75] text-ink-muted sm:text-base">
           {post.content}
         </div>
 

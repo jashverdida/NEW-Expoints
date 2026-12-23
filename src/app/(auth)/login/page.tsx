@@ -2,6 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { LoginForm } from "@/components/auth/AuthForm";
 import { Logo } from "@/components/ui/Logo";
+import { safeNextPath } from "@/lib/validate";
+
+/** Errors /auth/callback can send back here. */
+const CALLBACK_ERRORS: Record<string, string> = {
+  auth_failed: "That link has expired or was already used. Log in, or request a fresh one.",
+  missing_code: "That link is incomplete. Try opening it from the email again.",
+};
 
 export const metadata: Metadata = {
   title: "Log in",
@@ -11,10 +18,11 @@ export const metadata: Metadata = {
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string }>;
+  searchParams: Promise<{ next?: string; error?: string }>;
 }) {
-  const { next } = await searchParams;
-  const target = next?.startsWith("/") ? next : "/feed";
+  const { next, error } = await searchParams;
+  const target = safeNextPath(next, "/feed");
+  const callbackError = error ? CALLBACK_ERRORS[error] : undefined;
 
   return (
     <div className="w-full max-w-md">
@@ -31,6 +39,15 @@ export default async function LoginPage({
         <div className="mb-6 flex justify-center">
           <Logo className="text-2xl" />
         </div>
+
+        {callbackError && (
+          <p
+            role="alert"
+            className="mb-4 rounded-xl border border-exp/40 bg-exp/10 px-3.5 py-3 text-sm text-amber-100"
+          >
+            {callbackError}
+          </p>
+        )}
 
         <LoginForm next={target} />
 

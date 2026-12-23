@@ -172,7 +172,10 @@ export function FeedClient({
   useEffect(() => {
     const onPop = () => {
       const params = new URLSearchParams(window.location.search);
-      const s = (params.get("sort") ?? "hot") as FeedSort;
+      const raw = params.get("sort");
+      // No sort in the URL means the page's default — the viewer's saved
+      // preference, which is what the server used for the first render.
+      const s = raw === "hot" || raw === "new" || raw === "top" ? raw : initialSort;
       const p = Math.max(0, Number(params.get("page") ?? 0) || 0);
 
       const cached = cache.current.get(cacheKey(s, p));
@@ -191,7 +194,7 @@ export function FeedClient({
 
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
-  }, [fetchPayload]);
+  }, [fetchPayload, initialSort]);
 
   const lastPage = Math.max(0, Math.ceil(data.total / pageSize) - 1);
 

@@ -136,11 +136,9 @@ export function GlyphField({
           strokeLinecap="round"
           strokeLinejoin="round"
           /*
-           * `filter` and `will-change` live in the .glyph class rather than
-           * inline. Browsers re-serialise drop-shadow() with the colour first
-           * and explicit 0px units, which React reads as another hydration
-           * mismatch. Keeping constants in CSS sidesteps that entirely and
-           * leaves only per-glyph values inline.
+           * `will-change` lives in the .glyph class rather than inline so the
+           * only inline values are per-glyph ones — fewer chances for the
+           * browser's style normalisation to cause a hydration mismatch.
            */
           className="glyph absolute text-brand-200"
           style={{
@@ -152,6 +150,16 @@ export function GlyphField({
             animation: `${MOTION_ANIMATION[g.motion]} ${g.duration}s ease-in-out ${g.delay}s infinite`,
           }}
         >
+          {/*
+            The glow is a wide, faint copy of the stroke underneath the shape,
+            not a CSS drop-shadow. A filter on an element whose transform keeps
+            changing gets re-rasterised every frame — with two dozen glyphs that
+            alone held the landing page near 12fps on integrated graphics.
+            This underlay is painted once and then just moved by the GPU.
+          */}
+          <g className="text-brand-400" strokeWidth={g.strokeWidth * 3.6} opacity={0.22}>
+            {GLYPH_PATHS[g.kind]}
+          </g>
           {GLYPH_PATHS[g.kind]}
         </svg>
       ))}

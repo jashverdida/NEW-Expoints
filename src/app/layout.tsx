@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
-import { Poppins, Sora, JetBrains_Mono } from "next/font/google";
+import { Poppins, Press_Start_2P, Sora, JetBrains_Mono } from "next/font/google";
+import { connection } from "next/server";
+import { getSiteUrl } from "@/lib/utils";
 import "./globals.css";
 
 /* Sora carries the headings — geometric and confident without tipping into
@@ -26,7 +28,19 @@ const mono = JetBrains_Mono({
   weight: ["500", "700"],
 });
 
+/* Pixel lettering for the landing mascot's HUD only. Not preloaded: the file is
+   fetched the first time something actually uses it, so other pages pay nothing. */
+const pixel = Press_Start_2P({
+  subsets: ["latin"],
+  variable: "--font-pixel",
+  display: "swap",
+  weight: "400",
+  preload: false,
+});
+
 export const metadata: Metadata = {
+  // Resolves relative OG/Twitter image and canonical URLs to absolute ones.
+  metadataBase: new URL(getSiteUrl()),
   title: {
     default: "EXPoints — Game Reviews Worth Levelling Up For",
     template: "%s · EXPoints",
@@ -59,9 +73,17 @@ export const viewport: Viewport = {
   maximumScale: 5,
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  /*
+   * Every page renders per request. The Content-Security-Policy carries a
+   * fresh nonce each time (see middleware.ts), and Next can only stamp it on
+   * scripts it renders now: a page pre-rendered at build time would ship
+   * scripts without it, and the browser would refuse to run them.
+   */
+  await connection();
+
   return (
-    <html lang="en" className={`${sora.variable} ${poppins.variable} ${mono.variable}`}>
+    <html lang="en" className={`${sora.variable} ${poppins.variable} ${mono.variable} ${pixel.variable}`}>
       <body>{children}</body>
     </html>
   );

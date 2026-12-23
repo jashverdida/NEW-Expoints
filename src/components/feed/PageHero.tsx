@@ -77,12 +77,10 @@ export function PageHero({
       <div className="relative">
         <div
           className="mx-auto mb-4 grid h-16 w-16 place-items-center text-[3.25rem] leading-none"
-          style={{
-            filter: `drop-shadow(0 0 24px ${accent})`,
-            animation: "hero-icon 3.5s ease-in-out infinite",
-          }}
+          style={{ animation: "hero-icon 3.5s ease-in-out infinite", willChange: "transform" }}
         >
-          {icon}
+          {/* Glow on a static child: the parent moves, the blur is rasterised once. */}
+          <span style={{ filter: `drop-shadow(0 0 24px ${accent})` }}>{icon}</span>
         </div>
 
         <h1

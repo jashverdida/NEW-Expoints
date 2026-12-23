@@ -55,7 +55,10 @@ export function ImageDropzone({
       setUploading(true);
       try {
         const supabase = createClient();
-        const ext = file.name.split(".").pop()?.toLowerCase() ?? "png";
+        // The extension comes from the checked MIME type, never the file name, so
+        // a crafted name can't plant an .html or .svg in the bucket.
+        const ext =
+          ({ "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif", "image/avif": "avif" } as Record<string, string>)[file.type] ?? "png";
         // Path must start with the uploader's uid — the storage policy only
         // allows writes inside a folder matching auth.uid().
         const path = `${userId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;

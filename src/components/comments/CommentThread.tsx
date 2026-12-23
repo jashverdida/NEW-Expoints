@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
-import { ChevronDown, MessageSquare, Trash2 } from "lucide-react";
+import { useEffect, useState, useTransition } from "react";
+import { ChevronDown, Flag, MessageSquare, Trash2 } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
 import { AdminBadge, LevelBadge } from "@/components/ui/LevelBadge";
 import { StarButton } from "@/components/post/StarButton";
@@ -40,10 +40,25 @@ function CommentNode({
   const [, startTransition] = useTransition();
 
   const replies = comment.replies ?? [];
+  const isOwn = viewer?.id === comment.author_id;
+
+  /*
+   * Notification links end in #comment-<id>. A reply can sit inside a
+   * collapsed thread, so open this thread when the link points into it.
+   */
+  useEffect(() => {
+    const hash = window.location.hash;
+    if (!hash.startsWith("#comment-")) return;
+    if (replies.some((r) => `#comment-${r.id}` === hash)) setShowReplies(true);
+    if (`#comment-${comment.id}` === hash) {
+      document.getElementById(`comment-${comment.id}`)?.scrollIntoView({ block: "center" });
+    }
+    // Only on mount — the hash is read once, when the page opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const canDelete = viewer && (viewer.id === comment.author_id || viewer.role === "admin");
 
   const handleDelete = async () => {
-    const isOwn = viewer?.id === comment.author_id;
     const outcome = await confirm({
       variant: "danger",
       title: "Delete this comment?",
@@ -63,7 +78,10 @@ function CommentNode({
 
   return (
     <li className={cn(depth > 0 && "ml-4 border-l border-white/8 pl-4 sm:ml-6 sm:pl-5")}>
-      <div className="py-3">
+      <div
+        id={`comment-${comment.id}`}
+        className="scroll-mt-28 rounded-xl py-3 transition-colors target:bg-brand-500/10"
+      >
         <div className="flex gap-3">
           <Link href={`/u/${comment.author.username}`} className="shrink-0">
             <Avatar
@@ -96,7 +114,7 @@ function CommentNode({
               </time>
             </div>
 
-            <p className="mt-1.5 whitespace-pre-line text-sm leading-relaxed text-ink-muted">
+            <p className="mt-1.5 whitespace-pre-line break-words text-sm leading-relaxed text-ink-muted">
               {comment.body}
             </p>
 
@@ -119,6 +137,16 @@ function CommentNode({
                   <MessageSquare className="h-3 w-3" />
                   Reply
                 </button>
+              )}
+
+              {viewer && !isOwn && (
+                <Link
+                  href={`/report?comment=${comment.id}`}
+                  className="inline-flex items-center gap-1.5 rounded-pill px-2 py-1 text-[0.7rem] font-semibold text-ink-faint transition-colors hover:text-danger"
+                >
+                  <Flag className="h-3 w-3" />
+                  Report
+                </Link>
               )}
 
               {canDelete && (

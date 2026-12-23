@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Bookmark, MessageSquare, Sparkles, Star, X } from "lucide-react";
@@ -74,6 +75,8 @@ export function GuestCommentBar() {
 }
 
 export function GuestPromptProvider({ children }: { children: React.ReactNode }) {
+  // Signing in from the prompt brings the reader back to this page.
+  const pathname = usePathname();
   const [action, setAction] = useState<GuestAction | null>(null);
 
   const prompt = useCallback((next: GuestAction) => setAction(next), []);
@@ -156,7 +159,7 @@ export function GuestPromptProvider({ children }: { children: React.ReactNode })
                     {copy.cta}
                   </Link>
                   <Link
-                    href="/login"
+                    href={`/login?next=${encodeURIComponent(pathname)}`}
                     className="btn-ghost inline-flex h-12 flex-1 items-center justify-center rounded-xl text-sm"
                   >
                     I already have one

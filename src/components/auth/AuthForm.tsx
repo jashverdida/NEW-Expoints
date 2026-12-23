@@ -5,15 +5,17 @@ import { useFormStatus } from "react-dom";
 import { motion } from "framer-motion";
 import { AlertCircle, Eye, EyeOff, Loader2, MailCheck } from "lucide-react";
 import { signIn, signUp } from "@/lib/actions";
+import { BirthdateField } from "@/components/auth/BirthdateField";
+import { TermsAgreement } from "@/components/legal/TermsAgreement";
 import type { ActionResult } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-function SubmitButton({ label }: { label: string }) {
+function SubmitButton({ label, disabled = false }: { label: string; disabled?: boolean }) {
   const { pending } = useFormStatus();
   return (
     <button
       type="submit"
-      disabled={pending}
+      disabled={pending || disabled}
       className="btn-primary flex h-12 w-full items-center justify-center gap-2 rounded-xl text-[0.95rem] tracking-wide disabled:cursor-not-allowed disabled:opacity-70"
     >
       {pending ? (
@@ -207,6 +209,10 @@ const EMPTY_REGISTER = {
 export function RegisterForm() {
   const [state, action] = useActionState<ActionResult | null, FormData>(signUp, null);
   const [values, setValues] = useState(EMPTY_REGISTER);
+  // Held here, not in TermsAgreement, so a rejected submit doesn't un-tick it.
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  // ISO date once the age clears the bar, null until then. Submitted, never stored.
+  const [birthdate, setBirthdate] = useState<string | null>(null);
 
   const set = (key: keyof typeof EMPTY_REGISTER) => (next: string) =>
     setValues((v) => ({ ...v, [key]: next }));
@@ -277,6 +283,15 @@ export function RegisterForm() {
         placeholder="you@example.com"
         autoComplete="email"
       />
+
+      {/*
+       * Sits before the password fields on purpose: an under-age visitor hits
+       * the gate before investing in choosing and confirming a password.
+       * The value is submitted, checked, and discarded — never persisted.
+       */}
+      <input type="hidden" name="birthdate" value={birthdate ?? ""} />
+      <BirthdateField onVerifiedChange={setBirthdate} />
+
       <Field
         label="Password"
         name="password"
@@ -298,7 +313,9 @@ export function RegisterForm() {
         autoComplete="new-password"
       />
 
-      <SubmitButton label="START AT LEVEL 1" />
+      <TermsAgreement accepted={acceptedTerms} onAcceptedChange={setAcceptedTerms} />
+
+      <SubmitButton label="START AT LEVEL 1" disabled={!acceptedTerms} />
     </form>
   );
 }

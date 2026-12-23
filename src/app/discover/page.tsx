@@ -74,7 +74,7 @@ export default async function DiscoverPage({
               <div className="flex items-center gap-2">
                 <Link
                   href="/login"
-                  className="hidden h-10 items-center rounded-xl px-3 text-sm font-semibold text-ink-muted transition-colors hover:text-ink sm:inline-flex"
+                  className="inline-flex h-10 items-center rounded-xl px-3 text-sm font-semibold text-ink-muted transition-colors hover:text-ink"
                 >
                   Log in
                 </Link>

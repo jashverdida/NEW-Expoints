@@ -39,6 +39,10 @@ export function EditPostForm({ post }: { post: FeedPostWithViewer }) {
   const confirm = useConfirm();
   const [state, action] = useActionState<ActionResult | null, FormData>(updatePost, null);
   const [rating, setRating] = useState(post.rating ?? 8);
+  // Controlled: React 19 resets uncontrolled fields after a form action, which
+  // threw away the user's edits whenever the server rejected a save.
+  const [title, setTitle] = useState(post.title);
+  const [content, setContent] = useState(post.content);
   const [deleting, setDeleting] = useState(false);
 
   const verdict = ratingVerdict(rating);
@@ -48,6 +52,7 @@ export function EditPostForm({ post }: { post: FeedPostWithViewer }) {
     if (state.ok) {
       push(state.message ?? "Saved.", "success");
       router.push(`/post/${post.id}`);
+      router.refresh();
     } else {
       push(state.error, "error");
     }
@@ -66,7 +71,7 @@ export function EditPostForm({ post }: { post: FeedPostWithViewer }) {
     const result = await deletePost(post.id);
     if (result.ok) {
       push("Review deleted.", "success");
-      router.push("/feed");
+      router.replace("/feed");
     } else {
       push(result.error, "error");
       setDeleting(false);
@@ -103,8 +108,10 @@ export function EditPostForm({ post }: { post: FeedPostWithViewer }) {
           </span>
           <input
             name="title"
-            defaultValue={post.title}
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
             required
+            minLength={3}
             maxLength={160}
             className="field font-display text-lg font-bold"
           />
@@ -141,9 +148,11 @@ export function EditPostForm({ post }: { post: FeedPostWithViewer }) {
             step={1}
             value={rating}
             onChange={(e) => setRating(Number(e.target.value))}
-            className="h-2 w-full cursor-pointer appearance-none rounded-pill outline-none ring-1 ring-inset ring-white/10"
+            className="score-range"
             style={{
-              background: `linear-gradient(90deg, ${verdict.color} ${((rating - 1) / 9) * 100}%, rgba(255,255,255,0.06) ${((rating - 1) / 9) * 100}%)`,
+              backgroundImage: `linear-gradient(90deg, ${verdict.color} ${((rating - 1) / 9) * 100}%, rgba(255,255,255,0.06) ${((rating - 1) / 9) * 100}%)`,
+              backgroundClip: "content-box",
+              ["--thumb" as string]: verdict.color,
               accentColor: verdict.color,
             }}
           />
@@ -155,8 +164,11 @@ export function EditPostForm({ post }: { post: FeedPostWithViewer }) {
           </span>
           <textarea
             name="content"
-            defaultValue={post.content}
+            value={content}
+            onChange={(e) => setContent(e.target.value)}
             required
+            minLength={10}
+            maxLength={20000}
             rows={12}
             className="field resize-y leading-relaxed"
           />

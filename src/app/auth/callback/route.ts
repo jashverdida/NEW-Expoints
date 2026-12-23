@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { safeNextPath } from "@/lib/validate";
 
 /**
  * OAuth / email-confirmation / password-reset landing point.
@@ -10,8 +11,8 @@ import { createClient } from "@/lib/supabase/server";
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get("code");
-  const nextParam = searchParams.get("next");
-  const next = nextParam?.startsWith("/") ? nextParam : "/feed";
+  // Only same-site paths: "//evil.com" would otherwise be an open redirect.
+  const next = safeNextPath(searchParams.get("next"), "/feed");
 
   if (!code) {
     return NextResponse.redirect(`${origin}/login?error=missing_code`);

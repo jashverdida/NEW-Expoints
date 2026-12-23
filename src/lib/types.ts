@@ -136,6 +136,9 @@ export interface Report {
   resolved_at: string | null;
   resolution: string | null;
   created_at: string;
+  /** Joined on the admin queue so a report can be judged without clicking through. */
+  post?: { title: string } | null;
+  comment?: { body: string } | null;
 }
 
 export interface ModerationLogEntry {

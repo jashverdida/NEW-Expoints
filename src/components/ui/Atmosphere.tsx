@@ -607,14 +607,20 @@ function Lockdown() {
 export function Atmosphere({ theme }: { theme: AtmosphereTheme }) {
   return (
     /*
-     * z-0, NOT a negative z-index.
+     * z-index -1: behind content, in front of the body backdrop.
      *
-     * `body::before` paints an opaque gradient at z-index -2, so anything
-     * further back is invisible — which is exactly what happened when this sat
-     * at -z-10. Sitting at 0 puts the atmosphere above the body backdrop, and
-     * page content (relative z-10 in the app layout) still paints over it.
+     * This component renders INSIDE the page, so in the app shell it lives in
+     * the content wrapper's stacking context (relative z-10). In there, a
+     * positioned layer at z-0 paints ABOVE every non-positioned element — it
+     * was silently covering leaderboard tabs, empty states, pagination and
+     * any other plain block, leaving only positioned cards visible.
+     *
+     * -1 works in both places it's used: inside the shell it sits under the
+     * content; on standalone pages (/discover, /banned) it is still above
+     * body::before at -2. (A large negative value like -z-10 is NOT safe on
+     * those standalone pages — it falls behind the opaque body backdrop.)
      */
-    <div aria-hidden="true" className="fx-layer pointer-events-none fixed inset-0 z-0 overflow-hidden">
+    <div aria-hidden="true" className="fx-layer pointer-events-none fixed inset-0 -z-[1] overflow-hidden">
       {theme === "starfield" && <Starfield />}
       {theme === "embers" && <Embers />}
       {theme === "gold" && <GoldHall />}

@@ -42,7 +42,7 @@ export default async function FeedPage({
     : prefs.feedSort;
   const page = Math.max(0, Number(params.page ?? 0) || 0);
   const search = params.q?.trim() || undefined;
-  const searchField = (params.field as "title" | "content" | "author") ?? "title";
+  const searchField = (["title", "content", "author"] as const).find((f) => f === params.field) ?? "title";
 
   return (
     <>
@@ -118,7 +118,13 @@ async function FeedContent({
         handed to a client component that owns every subsequent sort and page
         change. Those become in-place data swaps instead of route navigations.
       */}
+      {/*
+        Keyed on the query: FeedClient keeps its list in state, so without a
+        fresh instance a second search from the feed kept showing the first
+        search's results.
+      */}
       <FeedClient
+        key={`${search ?? ""}|${searchField}`}
         initial={{ posts: feed.posts, hasMore: feed.hasMore, total: feed.total }}
         initialSort={sort}
         initialPage={page}

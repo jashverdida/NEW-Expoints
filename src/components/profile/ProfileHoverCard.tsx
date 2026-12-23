@@ -192,7 +192,9 @@ export function ProfileHoverCard({
         onMouseLeave={close}
         onFocus={open}
         onBlur={close}
-        className="inline-flex shrink-0"
+        // pointer-events-auto: PostCard's header passes clicks through to the
+        // card link, so the trigger opts back in explicitly.
+        className="pointer-events-auto inline-flex shrink-0"
       >
         {children}
       </span>

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Bell, MessageSquare, Reply, Shield, Sparkles, Star } from "lucide-react";
 import { getCurrentProfile, getNotifications } from "@/lib/queries";
-import { markNotificationsRead } from "@/lib/actions";
+import { MarkReadOnView } from "@/components/shell/MarkReadOnView";
 import type { NotificationType } from "@/lib/types";
 import { cn, timeAgo } from "@/lib/utils";
 
@@ -38,24 +38,13 @@ export default async function NotificationsPage() {
             <span className="text-gradient">Notifications</span>
           </h1>
           <p className="mt-2 text-sm text-ink-muted">
-            {unreadCount > 0 ? `${unreadCount} unread` : "You're all caught up."}
+            {unreadCount > 0 ? `${unreadCount} new since you last looked` : "You're all caught up."}
           </p>
         </div>
 
-        {unreadCount > 0 && (
-          // Server action bound with no args — marks everything read.
-          <form
-            action={async () => {
-              "use server";
-              await markNotificationsRead();
-            }}
-          >
-            <button type="submit" className="btn-ghost h-10 rounded-xl px-4 text-sm">
-              Mark all read
-            </button>
-          </form>
-        )}
       </header>
+
+      <MarkReadOnView enabled={unreadCount > 0} />
 
       {notifications.length === 0 ? (
         <div className="glass rounded-3xl px-6 py-16 text-center">
@@ -92,7 +81,9 @@ export default async function NotificationsPage() {
                         {n.body}
                       </p>
                     )}
-                    <p className="mt-1.5 text-xs text-ink-faint">{timeAgo(n.created_at)}</p>
+                    <p className="mt-1.5 text-xs text-ink-faint" suppressHydrationWarning>
+                      {timeAgo(n.created_at)}
+                    </p>
                   </div>
 
                   {!n.is_read && (

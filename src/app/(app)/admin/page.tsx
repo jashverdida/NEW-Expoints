@@ -15,8 +15,9 @@ import {
 import { UserRow } from "@/components/admin/UserRow";
 import { ReportRow } from "@/components/admin/ReportRow";
 import { PostCard } from "@/components/post/PostCard";
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { getCurrentProfile } from "@/lib/queries";
+import { escapeLike } from "@/lib/validate";
 import type { FeedPost, FeedPostWithViewer, Profile, Report } from "@/lib/types";
 import { cn, compactNumber } from "@/lib/utils";
 
@@ -87,18 +88,20 @@ export default async function AdminPage({
       .limit(40);
     imagePosts = asViewerPosts(data);
   } else if (tab === "users") {
-    let query = supabase
+    // Service role: ban reasons are column-locked for every client role, and
+    // this page has already confirmed the viewer is an admin.
+    let query = createAdminClient()
       .from("profiles")
       .select("*")
       .order("created_at", { ascending: false })
       .limit(100);
-    if (q?.trim()) query = query.ilike("username", `%${q.trim()}%`);
+    if (q?.trim()) query = query.ilike("username", `%${escapeLike(q.trim().slice(0, 40))}%`);
     const { data } = await query;
     users = (data ?? []) as Profile[];
   } else if (tab === "reports") {
     const { data } = await supabase
       .from("reports")
-      .select("*")
+      .select("*, post:posts(title), comment:comments(body)")
       .eq("status", "pending")
       .order("created_at", { ascending: false })
       .limit(60);

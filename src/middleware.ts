@@ -1,8 +1,18 @@
 import type { NextRequest } from "next/server";
 import { updateSession } from "@/lib/supabase/middleware";
+import { buildCsp } from "@/lib/security/csp";
 
 export async function middleware(request: NextRequest) {
-  return updateSession(request);
+  // A fresh nonce for every document. Next reads it from the request's CSP
+  // header and stamps it on the scripts it renders.
+  const nonce = btoa(crypto.randomUUID());
+  const csp = buildCsp(nonce);
+  request.headers.set("x-nonce", nonce);
+  request.headers.set("Content-Security-Policy", csp);
+
+  const response = await updateSession(request);
+  response.headers.set("Content-Security-Policy", csp);
+  return response;
 }
 
 export const config = {

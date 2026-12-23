@@ -2,6 +2,7 @@ import "server-only";
 
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
+import { escapeLike } from "@/lib/validate";
 import type {
   AppNotification,
   Comment,
@@ -13,6 +14,19 @@ import type {
 } from "@/lib/types";
 
 export const PAGE_SIZE = 12;
+
+/**
+ * Every profile column a client may read. Ban details (reason, date, issuing
+ * admin) are column-locked in the database (migration 004): banned users read
+ * their own through my_ban_details(), admins through the service role.
+ */
+export const PROFILE_COLUMNS =
+  "id, username, display_name, bio, avatar_url, banner_url, favorite_game, favorite_genre, " +
+  "exp, level, role, is_banned, post_count, comment_count, stars_received, pinned_post_ids, " +
+  "created_at, updated_at";
+
+const withoutBanDetails = (row: unknown): Profile | null =>
+  row ? ({ ...(row as Profile), ban_reason: null, banned_at: null, banned_by: null }) : null;
 
 /**
  * The signed-in user's profile, or null.
@@ -29,11 +43,11 @@ export const getCurrentProfile = cache(async (): Promise<Profile | null> => {
 
   const { data } = await supabase
     .from("profiles")
-    .select("*")
+    .select(PROFILE_COLUMNS)
     .eq("id", user.id)
     .maybeSingle();
 
-  return (data as Profile) ?? null;
+  return withoutBanDetails(data);
 });
 
 /**
@@ -124,10 +138,11 @@ export async function getFeed(options: FeedOptions = {}): Promise<FeedResult> {
     .range(from, to);
 
   if (gameSlug) query = query.eq("game_slug", gameSlug);
-  if (authorUsername) query = query.ilike("author_username", authorUsername);
+  // Escaped: `_` is a LIKE wildcard and usernames are full of them.
+  if (authorUsername) query = query.ilike("author_username", escapeLike(authorUsername));
 
   if (search?.trim()) {
-    const term = `%${search.trim()}%`;
+    const term = `%${escapeLike(search.trim().slice(0, 100))}%`;
     if (searchField === "author") query = query.ilike("author_username", term);
     else if (searchField === "content") query = query.ilike("content", term);
     else query = query.ilike("title", term);
@@ -147,7 +162,12 @@ export async function getFeed(options: FeedOptions = {}): Promise<FeedResult> {
   };
 }
 
-export async function getPost(id: number): Promise<FeedPostWithViewer | null> {
+/**
+ * One post. Cached per request because the post page calls it twice — once in
+ * generateMetadata and once in the page body.
+ */
+export const getPost = cache(async (id: number): Promise<FeedPostWithViewer | null> => {
+  if (!Number.isInteger(id) || id <= 0) return null;
   const supabase = await createClient();
   const viewer = await getCurrentProfile();
 
@@ -162,7 +182,7 @@ export async function getPost(id: number): Promise<FeedPostWithViewer | null> {
 
   const [withState] = await withViewerState([post], viewer?.id ?? null);
   return withState;
-}
+});
 
 /**
  * Comments for a post, assembled into a two-level tree.
@@ -232,15 +252,20 @@ export async function getComments(postId: number): Promise<Comment[]> {
   return roots;
 }
 
-export async function getProfileByUsername(username: string): Promise<Profile | null> {
+/**
+ * Case-insensitive exact lookup. Cached per request: the profile page calls it
+ * from both generateMetadata and the page body.
+ */
+export const getProfileByUsername = cache(async (username: string): Promise<Profile | null> => {
+  if (!/^[A-Za-z0-9_]{1,24}$/.test(username)) return null;
   const supabase = await createClient();
   const { data } = await supabase
     .from("profiles")
-    .select("*")
-    .ilike("username", username)
-    .maybeSingle();
-  return (data as Profile) ?? null;
-}
+    .select(PROFILE_COLUMNS)
+    .ilike("username", escapeLike(username))
+    .limit(1);
+  return withoutBanDetails(data?.[0]);
+});
 
 /** A user's pinned "Best Posts" showcase, in the order they chose. */
 export async function getPinnedPosts(profile: Profile): Promise<FeedPostWithViewer[]> {
@@ -298,7 +323,7 @@ export async function getGames(search?: string): Promise<Game[]> {
     .order("post_count", { ascending: false })
     .limit(120);
 
-  if (search?.trim()) query = query.ilike("name", `%${search.trim()}%`);
+  if (search?.trim()) query = query.ilike("name", `%${escapeLike(search.trim().slice(0, 100))}%`);
 
   const { data } = await query;
   return (data ?? []) as Game[];

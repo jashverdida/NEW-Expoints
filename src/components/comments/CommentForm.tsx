@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { Loader2, Send } from "lucide-react";
 import { addComment } from "@/lib/actions";
@@ -50,6 +50,9 @@ export function CommentForm({
   const [state, action] = useActionState<ActionResult | null, FormData>(addComment, null);
   const formRef = useRef<HTMLFormElement>(null);
   const isReply = parentId !== undefined;
+  // Controlled, so a rejected comment keeps its text (React 19 resets
+  // uncontrolled fields after every form action, failures included).
+  const [body, setBody] = useState("");
 
   /*
    * `onDone` is a fresh closure on every parent render, so including it in the
@@ -66,7 +69,7 @@ export function CommentForm({
     handledRef.current = state;
 
     if (state.ok) {
-      formRef.current?.reset();
+      setBody("");
       push(state.message ?? "Posted.", "success");
       onDoneRef.current?.();
     } else {
@@ -94,6 +97,15 @@ export function CommentForm({
       <div className="min-w-0 flex-1 space-y-2.5">
         <textarea
           name="body"
+          value={body}
+          onChange={(e) => setBody(e.target.value)}
+          onKeyDown={(e) => {
+            // Ctrl/Cmd+Enter posts, like every chat and forum people know.
+            if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && body.trim()) {
+              e.preventDefault();
+              formRef.current?.requestSubmit();
+            }
+          }}
           required
           rows={isReply ? 2 : 3}
           autoFocus={autoFocus}

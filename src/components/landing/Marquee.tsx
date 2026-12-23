@@ -40,7 +40,7 @@ export function Marquee({
         {doubled.map((title, i) => (
           <span
             key={`${title}-${i}`}
-            className="shrink-0 whitespace-nowrap rounded-pill border border-brand-300/15 bg-brand-900/30 px-4 py-2 font-display text-sm font-semibold text-brand-100/75 backdrop-blur-sm"
+            className="shrink-0 whitespace-nowrap rounded-pill border border-brand-300/15 bg-brand-900/55 px-4 py-2 font-display text-sm font-semibold text-brand-100/75"
           >
             {title}
           </span>

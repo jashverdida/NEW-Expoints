@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useActionState, useEffect } from "react";
 import { useFormStatus } from "react-dom";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { AlertCircle, ArrowLeft, CheckCircle2, Flag, Loader2 } from "lucide-react";
 import { reportContent } from "@/lib/actions";
 import type { ActionResult } from "@/lib/types";
@@ -33,8 +33,17 @@ function Submit() {
 
 export default function ReportPage() {
   const params = useSearchParams();
+  const router = useRouter();
   const postId = params.get("post");
   const commentId = params.get("comment");
+  const what = commentId ? "comment" : "review";
+
+  // Back to wherever the report was started from; the feed if this tab was
+  // opened directly.
+  const goBack = () => {
+    if (window.history.length > 1) router.back();
+    else router.push(postId ? `/post/${postId}` : "/feed");
+  };
 
   const [state, action] = useActionState<ActionResult | null, FormData>(reportContent, null);
 
@@ -45,13 +54,14 @@ export default function ReportPage() {
 
   return (
     <div className="mx-auto max-w-lg px-4 py-6 sm:px-6">
-      <Link
-        href={postId ? `/post/${postId}` : "/feed"}
+      <button
+        type="button"
+        onClick={goBack}
         className="group mb-5 inline-flex items-center gap-2 text-sm font-semibold text-ink-muted transition-colors hover:text-ink"
       >
         <ArrowLeft className="h-4 w-4 transition-transform group-hover:-translate-x-0.5" />
         Back
-      </Link>
+      </button>
 
       <div className="glass-strong rounded-3xl p-6 sm:p-7">
         {state?.ok ? (
@@ -59,7 +69,7 @@ export default function ReportPage() {
             <CheckCircle2 className="mx-auto mb-4 h-12 w-12 text-success" />
             <h1 className="font-display text-xl font-extrabold">Report sent</h1>
             <p className="mt-2 text-sm leading-relaxed text-ink-muted">
-              An admin will review it. Thanks for helping keep the forum civil.
+              {state.message ?? "An admin will review it."} Thanks for helping keep the forum civil.
             </p>
             <Link
               href="/feed"
@@ -73,7 +83,7 @@ export default function ReportPage() {
             <header className="mb-5">
               <h1 className="flex items-center gap-2.5 font-display text-2xl font-extrabold">
                 <Flag className="h-6 w-6 text-danger" />
-                Report content
+                Report this {what}
               </h1>
               <p className="mt-2 text-sm text-ink-muted">
                 Tell us what&apos;s wrong. Reports are private and go straight to the admin queue.
@@ -116,6 +126,22 @@ export default function ReportPage() {
                   ))}
                 </div>
               </fieldset>
+
+              <label className="block">
+                <span className="mb-1.5 flex items-baseline justify-between font-display text-[0.72rem] font-bold uppercase tracking-widest text-ink-muted">
+                  Anything else?
+                  <span className="font-sans font-normal normal-case tracking-normal text-ink-faint">
+                    Optional
+                  </span>
+                </span>
+                <textarea
+                  name="details"
+                  rows={3}
+                  maxLength={600}
+                  placeholder="Context that helps an admin decide quickly."
+                  className="field resize-y text-sm leading-relaxed"
+                />
+              </label>
 
               <Submit />
             </form>

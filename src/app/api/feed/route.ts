@@ -21,8 +21,10 @@ export async function GET(request: NextRequest) {
     ? (sortParam as FeedSort)
     : "hot";
 
-  const page = Math.max(0, Number(searchParams.get("page") ?? 0) || 0);
-  const search = searchParams.get("q")?.trim() || undefined;
+  // Bounded, so a crafted URL can't ask the database for a huge OFFSET or a
+  // pathological pattern match.
+  const page = Math.min(500, Math.max(0, Math.floor(Number(searchParams.get("page") ?? 0)) || 0));
+  const search = searchParams.get("q")?.trim().slice(0, 100) || undefined;
   const fieldParam = searchParams.get("field");
   const searchField = (["title", "content", "author"].includes(fieldParam ?? "")
     ? fieldParam

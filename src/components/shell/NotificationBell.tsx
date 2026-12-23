@@ -42,6 +42,13 @@ export function NotificationBell({
   const [unread, setUnread] = useState(initialCount);
   const panelRef = useRef<HTMLDivElement>(null);
 
+  // Adopt fresh server data after a refresh (e.g. "mark all read" on the
+  // notifications page). useState alone keeps the mount-time snapshot forever.
+  useEffect(() => {
+    setItems(initialItems);
+    setUnread(initialCount);
+  }, [initialItems, initialCount]);
+
   useEffect(() => {
     const supabase = createClient();
     const channel = supabase
@@ -88,11 +95,42 @@ export function NotificationBell({
     router.refresh();
   };
 
+  /** Opening a notification counts as reading it. */
+  const openOne = (n: AppNotification) => {
+    setOpen(false);
+    if (n.is_read) return;
+    setItems((prev) => prev.map((x) => (x.id === n.id ? { ...x, is_read: true } : x)));
+    setUnread((u) => Math.max(0, u - 1));
+    void markNotificationsRead([n.id]);
+  };
+
+  /*
+   * Where the panel sits. It hangs from the bell, but the bell isn't at the
+   * screen's edge (the avatar is to its right), so a plain right-0 dropdown
+   * slid off the left side of a phone. Measured on open: the panel keeps a
+   * 12px gutter on both sides and never runs wider than 22rem.
+   */
+  const [place, setPlace] = useState<{ right: number; width: number } | null>(null);
+  const toggle = () => {
+    if (!open && panelRef.current) {
+      const gutter = 12;
+      const r = panelRef.current.getBoundingClientRect();
+      const width = Math.min(352, window.innerWidth - gutter * 2);
+      // Start right-aligned to the bell, then pull in whichever edge overflows.
+      let right = 0;
+      const left = r.right - width;
+      if (left < gutter) right = left - gutter;
+      right = Math.max(right, r.right - (window.innerWidth - gutter));
+      setPlace({ right, width });
+    }
+    setOpen((o) => !o);
+  };
+
   return (
     <div ref={panelRef} className="relative">
       <button
         type="button"
-        onClick={() => setOpen((o) => !o)}
+        onClick={toggle}
         aria-label={`Notifications${unread > 0 ? ` (${unread} unread)` : ""}`}
         aria-expanded={open}
         className="relative grid h-10 w-10 place-items-center rounded-xl border border-white/10 bg-white/[0.04] text-ink-muted transition-colors hover:border-brand-400/40 hover:text-ink"
@@ -113,10 +151,9 @@ export function NotificationBell({
             exit={{ opacity: 0, y: -8, scale: 0.97 }}
             transition={{ duration: 0.16 }}
             className={cn(
-              "popover absolute z-50 mt-2 overflow-hidden rounded-2xl",
-              // Full-width sheet on phones, anchored dropdown on desktop.
-              "right-0 w-[min(92vw,22rem)]",
+              "popover absolute right-0 z-50 mt-2 w-[min(92vw,22rem)] overflow-hidden rounded-2xl",
             )}
+            style={place ? { right: place.right, width: place.width } : undefined}
           >
             <div className="flex items-center justify-between border-b border-white/8 px-4 py-3">
               <h2 className="font-display text-sm font-bold uppercase tracking-widest text-ink-muted">
@@ -146,7 +183,7 @@ export function NotificationBell({
                     <Link
                       key={n.id}
                       href={n.link ?? "/notifications"}
-                      onClick={() => setOpen(false)}
+                      onClick={() => openOne(n)}
                       className={cn(
                         "flex gap-3 border-b border-white/5 px-4 py-3 transition-colors last:border-0 hover:bg-white/5",
                         !n.is_read && "bg-brand-500/8",
@@ -160,7 +197,9 @@ export function NotificationBell({
                             {n.body}
                           </p>
                         )}
-                        <p className="mt-1 text-[0.68rem] text-ink-faint">{timeAgo(n.created_at)}</p>
+                        <p className="mt-1 text-[0.68rem] text-ink-faint" suppressHydrationWarning>
+                          {timeAgo(n.created_at)}
+                        </p>
                       </div>
                       {!n.is_read && (
                         <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-brand-400" />

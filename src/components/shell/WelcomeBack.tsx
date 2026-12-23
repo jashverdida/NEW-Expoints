@@ -116,7 +116,11 @@ export function WelcomeBack({ profile }: { profile: Profile }) {
     if (!greeting) return;
     dismissRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" || e.key === "Enter") {
+      // Enter only counts when nobody is typing: hijacking it inside a field
+      // meant a search typed while the greeting was up never submitted.
+      const el = e.target as HTMLElement | null;
+      const typing = !!el?.closest("input, textarea, select, [contenteditable='true']");
+      if (e.key === "Escape" || (e.key === "Enter" && !typing)) {
         e.preventDefault();
         close();
       }

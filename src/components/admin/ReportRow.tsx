@@ -26,17 +26,24 @@ export function ReportRow({ report }: { report: Report }) {
     <li className="glass rounded-2xl p-4 sm:px-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-bold leading-snug">{report.reason}</p>
-          <p className="mt-1 text-xs text-ink-faint">
+          <p className="break-words text-sm font-bold leading-snug">{report.reason}</p>
+          <p className="mt-1 text-xs text-ink-faint" suppressHydrationWarning>
             Reported {timeAgo(report.created_at)}
-            {report.post_id && " · on a review"}
-            {report.comment_id && " · on a comment"}
+            {report.comment_id ? " · on a comment" : report.post_id ? " · on a review" : ""}
           </p>
+          {(report.comment?.body || report.post?.title) && (
+            <blockquote className="mt-2.5 line-clamp-3 break-words rounded-lg border-l-2 border-danger/50 bg-white/[0.03] px-3 py-2 text-xs leading-relaxed text-ink-muted">
+              {report.comment?.body ?? report.post?.title}
+            </blockquote>
+          )}
+          {report.post_id === null && report.comment_id === null && (
+            <p className="mt-2 text-xs text-ink-faint">The reported content has since been deleted.</p>
+          )}
         </div>
 
         {report.post_id && (
           <Link
-            href={`/post/${report.post_id}`}
+            href={`/post/${report.post_id}${report.comment_id ? `#comment-${report.comment_id}` : ""}`}
             className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-3 text-xs font-semibold text-ink-muted transition-colors hover:border-brand-400/40 hover:text-brand-300"
           >
             <ExternalLink className="h-3 w-3" />

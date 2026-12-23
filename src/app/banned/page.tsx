@@ -30,18 +30,18 @@ export default async function BannedPage() {
   if (!profile) redirect("/login");
   if (!profile.is_banned) redirect("/feed");
 
-  // Who issued it. The old build showed this and it matters — an appeal is
-  // easier to take seriously when there's a name attached.
-  let bannedByName: string | null = null;
-  if (profile.banned_by) {
-    const supabase = await createClient();
-    const { data } = await supabase
-      .from("profiles")
-      .select("username")
-      .eq("id", profile.banned_by)
-      .maybeSingle();
-    bannedByName = (data?.username as string) ?? null;
-  }
+  // The reason, date and issuing admin. Ban details are private columns, so
+  // they come from a function that only ever returns the caller's own. Naming
+  // the admin matters: an appeal is easier to take seriously with a name.
+  const supabase = await createClient();
+  const { data: ban } = await supabase.rpc("my_ban_details").maybeSingle<{
+    ban_reason: string | null;
+    banned_at: string | null;
+    banned_by_username: string | null;
+  }>();
+  profile.ban_reason = ban?.ban_reason ?? null;
+  profile.banned_at = ban?.banned_at ?? null;
+  const bannedByName = ban?.banned_by_username ?? null;
 
   return (
     <div className="relative grid min-h-dvh place-items-center overflow-hidden px-4 py-12">

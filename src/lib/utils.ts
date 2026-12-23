@@ -112,12 +112,21 @@ export function ratingVerdict(rating: number): { label: string; color: string } 
   return { label: "Avoid", color: "#ef4444" };
 }
 
-/** Base URL for auth redirects — works locally, on previews and in production. */
+/**
+ * Base URL for auth redirects and metadata — works locally, on previews and in
+ * production.
+ *
+ * Order matters on Vercel: production uses the project's stable production
+ * domain rather than the per-deployment URL, so a confirmation email sent
+ * today still works after tomorrow's deploy.
+ */
 export function getSiteUrl(): string {
   const explicit = process.env.NEXT_PUBLIC_SITE_URL;
   if (explicit) return explicit.replace(/\/$/, "");
-  if (process.env.NEXT_PUBLIC_VERCEL_URL) {
-    return `https://${process.env.NEXT_PUBLIC_VERCEL_URL}`;
+  if (process.env.VERCEL_ENV === "production" && process.env.VERCEL_PROJECT_PRODUCTION_URL) {
+    return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
   }
+  const deployment = process.env.VERCEL_URL ?? process.env.NEXT_PUBLIC_VERCEL_URL;
+  if (deployment) return `https://${deployment}`;
   return "http://localhost:3000";
 }

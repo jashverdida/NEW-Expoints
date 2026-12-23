@@ -24,6 +24,9 @@ function Submit() {
 }
 
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
+// Raster only. SVG would be served from a public bucket (a script-injection
+// vector) and next/image refuses to render it anyway.
+const ACCEPTED = ["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"];
 // Banners are wide, so they get more headroom than a square avatar.
 const MAX_BANNER_BYTES = 4 * 1024 * 1024;
 
@@ -36,7 +39,24 @@ export function SettingsForm({ profile }: { profile: Profile }) {
   const [uploading, setUploading] = useState<"avatar" | "banner" | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const bannerRef = useRef<HTMLInputElement>(null);
-  const [bioLength, setBioLength] = useState(profile.bio?.length ?? 0);
+  /*
+   * Controlled fields. React 19 resets uncontrolled inputs when a form action
+   * finishes — including a failed one — so "@name is already taken" used to
+   * snap every field back to its saved value and lose the user's edits.
+   */
+  const [fields, setFields] = useState({
+    username: profile.username,
+    display_name: profile.display_name ?? "",
+    bio: profile.bio ?? "",
+    favorite_game: profile.favorite_game ?? "",
+    favorite_genre: profile.favorite_genre ?? "",
+  });
+  const bind = (key: keyof typeof fields) => ({
+    name: key,
+    value: fields[key],
+    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+      setFields((f) => ({ ...f, [key]: e.target.value })),
+  });
 
   useEffect(() => {
     if (!state) return;
@@ -60,8 +80,8 @@ export function SettingsForm({ profile }: { profile: Profile }) {
 
     const limit = kind === "banner" ? MAX_BANNER_BYTES : MAX_AVATAR_BYTES;
 
-    if (!file.type.startsWith("image/")) {
-      push("Pick an image file.", "error");
+    if (!ACCEPTED.includes(file.type)) {
+      push("Use a JPG, PNG, WebP, GIF or AVIF image.", "error");
       return;
     }
     if (file.size > limit) {
@@ -72,7 +92,7 @@ export function SettingsForm({ profile }: { profile: Profile }) {
     setUploading(kind);
     try {
       const supabase = createClient();
-      const ext = file.name.split(".").pop()?.toLowerCase() ?? "png";
+      const ext = file.type.split("/")[1]?.replace("jpeg", "jpg") ?? "png";
       // Path must start with the user's uid — the storage RLS policy only
       // permits writes inside a folder matching auth.uid().
       const path = `${profile.id}/${kind}-${Date.now()}.${ext}`;
@@ -175,8 +195,18 @@ export function SettingsForm({ profile }: { profile: Profile }) {
             ) : (
               <Camera className="h-4 w-4" />
             )}
-            {uploading === "avatar" ? "Uploading…" : "Change avatar"}
+            {uploading === "avatar" ? "Uploading…" : avatarUrl ? "Change avatar" : "Add avatar"}
           </button>
+          {avatarUrl && (
+            <button
+              type="button"
+              onClick={() => setAvatarUrl(null)}
+              className="ml-2 inline-flex h-11 items-center gap-2 rounded-xl px-4 text-sm font-semibold text-ink-muted transition-colors hover:text-danger"
+            >
+              <Trash2 className="h-4 w-4" />
+              Remove
+            </button>
+          )}
           <p className="mt-2 text-xs text-ink-faint">
             Avatar: square, max 2 MB. Banner: wide (about 3:1), max 4 MB. JPG, PNG, GIF or WebP.
           </p>
@@ -184,14 +214,14 @@ export function SettingsForm({ profile }: { profile: Profile }) {
           <input
             ref={fileRef}
             type="file"
-            accept="image/*"
+            accept={ACCEPTED.join(",")}
             onChange={(e) => handleUpload(e, "avatar")}
             className="hidden"
           />
           <input
             ref={bannerRef}
             type="file"
-            accept="image/*"
+            accept={ACCEPTED.join(",")}
             onChange={(e) => handleUpload(e, "banner")}
             className="hidden"
           />
@@ -211,8 +241,7 @@ export function SettingsForm({ profile }: { profile: Profile }) {
               @
             </span>
             <input
-              name="username"
-              defaultValue={profile.username}
+              {...bind("username")}
               maxLength={24}
               pattern="[A-Za-z0-9_]{3,24}"
               className="field !pl-8"
@@ -228,8 +257,7 @@ export function SettingsForm({ profile }: { profile: Profile }) {
             Display name
           </span>
           <input
-            name="display_name"
-            defaultValue={profile.display_name ?? ""}
+            {...bind("display_name")}
             maxLength={60}
             placeholder="What people see first"
             className="field"
@@ -240,15 +268,13 @@ export function SettingsForm({ profile }: { profile: Profile }) {
           <span className="mb-1.5 flex items-baseline justify-between font-display text-[0.72rem] font-bold uppercase tracking-widest text-ink-muted">
             Bio
             <span className="stat font-normal normal-case tracking-normal text-ink-faint">
-              {bioLength}/500
+              {fields.bio.length}/500
             </span>
           </span>
           <textarea
-            name="bio"
-            defaultValue={profile.bio ?? ""}
+            {...bind("bio")}
             rows={4}
             maxLength={500}
-            onChange={(e) => setBioLength(e.target.value.length)}
             placeholder="Tell the forum what you play and what you think about it."
             className="field resize-y leading-relaxed"
           />
@@ -265,8 +291,7 @@ export function SettingsForm({ profile }: { profile: Profile }) {
               Favourite game
             </span>
             <input
-              name="favorite_game"
-              defaultValue={profile.favorite_game ?? ""}
+              {...bind("favorite_game")}
               maxLength={120}
               placeholder="Bloodborne"
               className="field"
@@ -278,8 +303,7 @@ export function SettingsForm({ profile }: { profile: Profile }) {
               Favourite genre
             </span>
             <input
-              name="favorite_genre"
-              defaultValue={profile.favorite_genre ?? ""}
+              {...bind("favorite_genre")}
               maxLength={60}
               placeholder="Action RPG"
               className="field"

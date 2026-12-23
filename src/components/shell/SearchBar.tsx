@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { ChevronDown, Search, X } from "lucide-react";
 import { useT } from "@/components/shell/PrefsProvider";
 import { cn } from "@/lib/utils";
@@ -43,27 +43,77 @@ export function SearchBar({ className }: { className?: string }) {
     return () => document.removeEventListener("mousedown", onDown);
   }, [menuOpen]);
 
+  /*
+   * Navigate, then make sure we actually arrived.
+   *
+   * The feed's sort tabs write the URL with history.pushState so switching
+   * sort doesn't cost a server round trip. Next 15.5 occasionally discards a
+   * router.push that lands right after one of those: the server answers, the
+   * page never changes, and the search looks dead. Rare, but a dead search box
+   * is the worst kind of bug. So the push runs in a transition, and once it
+   * settles (or after a 2.5s backstop, since a stalled push never settles) we
+   * compare the address bar with where we were going. If they differ, fall
+   * back to an ordinary page load.
+   */
+  const [pending, startTransition] = useTransition();
+  const target = useRef<string | null>(null);
+
+  const arrived = (href: string) => {
+    const want = new URL(href, window.location.origin);
+    const here = new URL(window.location.href);
+    return (
+      want.pathname === here.pathname &&
+      (want.searchParams.get("q") ?? "") === (here.searchParams.get("q") ?? "") &&
+      (want.searchParams.get("field") ?? "") === (here.searchParams.get("field") ?? "")
+    );
+  };
+
+  const navigate = (href: string) => {
+    target.current = href;
+    startTransition(() => router.push(href));
+    window.setTimeout(() => {
+      if (target.current === href && !arrived(href)) window.location.assign(href);
+    }, 2500);
+  };
+
+  useEffect(() => {
+    if (pending || !target.current) return;
+    const href = target.current;
+    // Give the router a frame to write the address bar after committing.
+    const raf = requestAnimationFrame(() => {
+      if (target.current !== href) return;
+      target.current = null;
+      if (!arrived(href)) window.location.assign(href);
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [pending]);
+
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = query.trim();
-    if (!trimmed) {
-      router.push("/feed");
-      return;
-    }
-    router.push(`/feed?q=${encodeURIComponent(trimmed)}&field=${field}`);
+    navigate(trimmed ? `/feed?q=${encodeURIComponent(trimmed)}&field=${field}` : "/feed");
   };
 
   const clear = () => {
     setQuery("");
-    router.push("/feed");
+    navigate("/feed");
   };
 
   return (
-    <form onSubmit={submit} className={cn("relative flex-1", className)}>
+    // action/method/name make it a working GET form even before hydration.
+    <form
+      action="/feed"
+      method="get"
+      role="search"
+      onSubmit={submit}
+      className={cn("relative flex-1", className)}
+    >
+      <input type="hidden" name="field" value={field} />
       <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint" />
 
       <input
         type="search"
+        name="q"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         placeholder={t("header.searchPlaceholder")}

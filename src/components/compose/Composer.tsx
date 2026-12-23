@@ -43,8 +43,15 @@ function SubmitButton() {
  * `upsert_game` on the server finds-or-creates the row, so every game gets a
  * canonical hub page whether or not it was seeded.
  */
-function GamePicker({ games, defaultValue }: { games: Game[]; defaultValue?: string }) {
-  const [value, setValue] = useState(defaultValue ?? "");
+function GamePicker({
+  games,
+  value,
+  setValue,
+}: {
+  games: Game[];
+  value: string;
+  setValue: (next: string) => void;
+}) {
   const [open, setOpen] = useState(false);
   const [highlight, setHighlight] = useState(0);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -214,9 +221,13 @@ function RatingSlider({ defaultValue = 8 }: { defaultValue?: number }) {
         step={1}
         value={rating}
         onChange={(e) => setRating(Number(e.target.value))}
-        className="h-2 w-full cursor-pointer appearance-none rounded-pill bg-abyss/80 outline-none ring-1 ring-inset ring-white/10 [&::-moz-range-thumb]:h-5 [&::-moz-range-thumb]:w-5 [&::-moz-range-thumb]:cursor-pointer [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-webkit-slider-thumb]:h-5 [&::-webkit-slider-thumb]:w-5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full"
+        className="score-range"
         style={{
-          background: `linear-gradient(90deg, ${color} ${((rating - 1) / 9) * 100}%, rgba(255,255,255,0.06) ${((rating - 1) / 9) * 100}%)`,
+          backgroundImage: `linear-gradient(90deg, ${color} ${((rating - 1) / 9) * 100}%, rgba(255,255,255,0.06) ${((rating - 1) / 9) * 100}%)`,
+          // A 24px touch target with an 8px visible track: padding grows the hit
+          // area, background-clip keeps the paint to the content box.
+          backgroundClip: "content-box",
+          ["--thumb" as string]: color,
           // Thumb colour has to come through a custom property for both engines.
           accentColor: color,
         }}
@@ -230,48 +241,116 @@ function RatingSlider({ defaultValue = 8 }: { defaultValue?: number }) {
   );
 }
 
+interface Draft {
+  title: string;
+  content: string;
+  game: string;
+}
+
+function readDraft(): Draft | null {
+  try {
+    const raw = localStorage.getItem(DRAFT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<Draft>;
+    return {
+      title: String(parsed.title ?? ""),
+      content: String(parsed.content ?? ""),
+      game: String(parsed.game ?? ""),
+    };
+  } catch {
+    // Corrupt or unavailable storage — start blank.
+    return null;
+  }
+}
+
 export function Composer({ games, userId }: { games: Game[]; userId: string }) {
   const [state, action] = useActionState<ActionResult | null, FormData>(createPost, null);
 
-  // Draft autosave — the old inline composer lost everything on any navigation.
-  const [draft, setDraft] = useState<{ title: string; content: string; game: string } | null>(null);
-  const formRef = useRef<HTMLFormElement>(null);
+  /*
+   * Every text field is controlled. React 19 resets uncontrolled inputs when a
+   * form action finishes — on failure too — so a "title too short" error used
+   * to wipe the whole review the user had just written.
+   */
+  const [title, setTitle] = useState("");
+  const [content, setContent] = useState("");
+  const [game, setGame] = useState("");
+  const [restored, setRestored] = useState(false);
+  const loaded = useRef(false);
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // Set while a publish is in flight, so a pending autosave can't write the
+  // draft straight back after submit cleared it.
+  const submitting = useRef(false);
 
+  // Restore after mount: localStorage doesn't exist during the server render,
+  // and reading it in render would cause a hydration mismatch.
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem(DRAFT_KEY);
-      if (saved) setDraft(JSON.parse(saved));
-    } catch {
-      // Corrupt or unavailable storage — just start with a blank form.
+    const draft = readDraft();
+    if (draft && (draft.title || draft.content)) {
+      setTitle(draft.title);
+      setContent(draft.content);
+      setGame(draft.game);
+      setRestored(true);
     }
+    loaded.current = true;
   }, []);
 
-  const saveDraft = () => {
-    const form = formRef.current;
-    if (!form) return;
-    const data = new FormData(form);
-    const payload = {
-      title: String(data.get("title") ?? ""),
-      content: String(data.get("content") ?? ""),
-      game: String(data.get("game") ?? ""),
-    };
-    if (payload.title || payload.content) {
-      localStorage.setItem(DRAFT_KEY, JSON.stringify(payload));
-    }
+  // Autosave, lightly debounced so typing doesn't hammer storage.
+  useEffect(() => {
+    if (!loaded.current || submitting.current) return;
+    const t = setTimeout(() => {
+      if (submitting.current) return;
+      try {
+        if (title || content) {
+          localStorage.setItem(DRAFT_KEY, JSON.stringify({ title, content, game }));
+        } else {
+          localStorage.removeItem(DRAFT_KEY);
+        }
+      } catch {
+        // Storage full or blocked — drafts are a nicety, not a requirement.
+      }
+    }, 400);
+    saveTimer.current = t;
+    return () => clearTimeout(t);
+  }, [title, content, game]);
+
+  /*
+   * A successful post redirects away, so the draft is cleared optimistically on
+   * submit. If the server sends back an error instead, the effect below puts it
+   * back — the fields are still filled, so nothing is lost either way.
+   */
+  const onSubmit = () => {
+    submitting.current = true;
+    clearTimeout(saveTimer.current);
+    try {
+      localStorage.removeItem(DRAFT_KEY);
+    } catch {}
   };
 
-  // A successful post redirects, so anything still here means the draft is live.
   useEffect(() => {
-    return () => {
-      if (state?.ok) localStorage.removeItem(DRAFT_KEY);
-    };
+    if (state && !state.ok) {
+      submitting.current = false;
+      try {
+        localStorage.setItem(DRAFT_KEY, JSON.stringify({ title, content, game }));
+      } catch {}
+    }
+    // Only when a new result arrives, not on every keystroke.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state]);
+
+  const discardDraft = () => {
+    setTitle("");
+    setContent("");
+    setGame("");
+    setRestored(false);
+    try {
+      localStorage.removeItem(DRAFT_KEY);
+    } catch {}
+  };
 
   return (
     <form
-      ref={formRef}
       action={action}
-      onChange={saveDraft}
+      onSubmit={onSubmit}
       className="glass-strong space-y-5 rounded-3xl p-5 sm:p-7"
     >
       {state && !state.ok && (
@@ -284,16 +363,34 @@ export function Composer({ games, userId }: { games: Game[]; userId: string }) {
         </div>
       )}
 
-      <GamePicker games={games} defaultValue={draft?.game} />
+      {restored && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brand-400/25 bg-brand-500/10 px-3.5 py-2.5 text-sm text-brand-100">
+          <span>Picked up your unfinished draft.</span>
+          <button
+            type="button"
+            onClick={discardDraft}
+            className="text-xs font-semibold text-ink-muted underline-offset-2 transition-colors hover:text-ink hover:underline"
+          >
+            Start fresh
+          </button>
+        </div>
+      )}
+
+      <GamePicker games={games} value={game} setValue={setGame} />
 
       <label className="block">
-        <span className="mb-1.5 block font-display text-[0.72rem] font-bold uppercase tracking-widest text-ink-muted">
+        <span className="mb-1.5 flex items-baseline justify-between font-display text-[0.72rem] font-bold uppercase tracking-widest text-ink-muted">
           Title
+          <span className="stat font-normal normal-case tracking-normal text-ink-faint">
+            {title.length}/160
+          </span>
         </span>
         <input
           name="title"
-          defaultValue={draft?.title}
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
           required
+          minLength={3}
           maxLength={160}
           placeholder="Give your take a headline…"
           className="field font-display text-lg font-bold"
@@ -303,13 +400,21 @@ export function Composer({ games, userId }: { games: Game[]; userId: string }) {
       <RatingSlider />
 
       <label className="block">
-        <span className="mb-1.5 block font-display text-[0.72rem] font-bold uppercase tracking-widest text-ink-muted">
+        <span className="mb-1.5 flex items-baseline justify-between font-display text-[0.72rem] font-bold uppercase tracking-widest text-ink-muted">
           Your review
+          <span className="stat font-normal normal-case tracking-normal text-ink-faint">
+            {content.trim().length < 10
+              ? `${10 - content.trim().length} more to go`
+              : `${content.length.toLocaleString()} chars`}
+          </span>
         </span>
         <textarea
           name="content"
-          defaultValue={draft?.content}
+          value={content}
+          onChange={(e) => setContent(e.target.value)}
           required
+          minLength={10}
+          maxLength={20000}
           rows={10}
           placeholder="What worked? What didn't? Would you recommend it, and to who?"
           className="field resize-y leading-relaxed"
@@ -320,7 +425,7 @@ export function Composer({ games, userId }: { games: Game[]; userId: string }) {
 
       <div className="flex flex-col items-stretch gap-3 border-t border-white/8 pt-5 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-xs leading-relaxed text-ink-faint">
-          Drafts save automatically. Reviews from banned accounts are hidden forum-wide.
+          Drafts save automatically on this device.
         </p>
         <SubmitButton />
       </div>

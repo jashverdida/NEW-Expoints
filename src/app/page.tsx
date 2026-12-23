@@ -1,4 +1,3 @@
-import Image from "next/image";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -17,6 +16,8 @@ import {
 import { BoxArtRail } from "@/components/landing/BoxArtRail";
 import { DevCard, type Dev } from "@/components/landing/DevCard";
 import { Marquee } from "@/components/landing/Marquee";
+import { PixelPanda } from "@/components/landing/PixelPanda";
+import { Spotlight } from "@/components/landing/Spotlight";
 import { GlyphField } from "@/components/ui/Glyphs";
 import { SiteFooter } from "@/components/shell/SiteFooter";
 import { Logo } from "@/components/ui/Logo";
@@ -168,9 +169,10 @@ export default async function LandingPage() {
               </Link>
             ) : (
               <>
+                {/* Visible on phones too — returning users need a way in. */}
                 <Link
                   href="/login"
-                  className="hidden h-10 items-center rounded-xl px-4 text-sm font-semibold text-ink-muted transition-colors hover:text-ink sm:inline-flex"
+                  className="inline-flex h-10 items-center rounded-xl px-3 text-sm font-semibold text-ink-muted transition-colors hover:text-ink sm:px-4"
                 >
                   Log in
                 </Link>
@@ -188,7 +190,17 @@ export default async function LandingPage() {
 
       {/* ── Hero ────────────────────────────────────────────────────────── */}
       <section className="relative">
-        <GlyphField density="rich" />
+        {/*
+          Masked away from the copy. Unmasked, the edge-biased field still
+          landed glyphs on the headline (the copy column IS the left edge on
+          desktop), so an X or a square sat across the words. On desktop they
+          now fade out over the text column; on phones, where the copy sits
+          under the art, they stay up around the image.
+        */}
+        <GlyphField
+          density="rich"
+          className="[mask-image:linear-gradient(180deg,#000_0%,#000_30%,transparent_48%)] lg:[mask-image:linear-gradient(90deg,transparent_0%,transparent_48%,#000_62%)]"
+        />
 
         <div className="mx-auto grid max-w-7xl items-center gap-10 px-5 pb-16 pt-6 sm:px-8 lg:grid-cols-[1.05fr_1fr] lg:gap-14 lg:pb-24 lg:pt-10">
           {/* Copy first in DOM so mobile reads the pitch before the art. */}
@@ -233,24 +245,25 @@ export default async function LandingPage() {
 
           </div>
 
-          {/* Panda mascot — the piece of EXPoints nobody would recognise it without. */}
-          <div className="relative order-1 flex justify-center lg:order-2">
+          {/* Panda mascot — pixel art, and it plays back. */}
+          <div className="relative order-1 flex justify-center pb-6 lg:order-2">
+            {/* Arcade floor: a static perspective grid fading into the dark.
+                Never animates, so it costs one paint. */}
             <div
               aria-hidden="true"
-              className="absolute inset-0 -z-10 blur-3xl"
+              className="pointer-events-none absolute inset-x-0 bottom-[-6%] h-[46%] [perspective:420px] lg:inset-x-[-20%]"
+            >
+              <div className="arcade-floor absolute inset-0 origin-bottom" />
+            </div>
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-[6%] rounded-full"
               style={{
                 background:
-                  "radial-gradient(closest-side, rgba(56,160,255,0.42), transparent 72%)",
+                  "radial-gradient(closest-side, rgba(56,160,255,0.38), rgba(139,92,246,0.12) 60%, transparent 78%)",
               }}
             />
-            <Image
-              src="/brand/panda-hero.png"
-              alt="The EXPoints panda, sitting in an armchair with a controller"
-              width={560}
-              height={560}
-              priority
-              className="animate-float w-[min(78vw,26rem)] drop-shadow-[0_24px_60px_rgba(0,0,0,0.6)] lg:w-[min(42vw,32rem)]"
-            />
+            <PixelPanda className="w-[min(70vw,22rem)] lg:w-[min(36vw,27rem)]" />
           </div>
         </div>
 
@@ -264,7 +277,7 @@ export default async function LandingPage() {
       {/* ── Features ────────────────────────────────────────────────────── */}
       <section id="features" className="relative mx-auto max-w-7xl scroll-mt-20 px-5 py-16 sm:px-8 lg:py-24">
         <GlyphField density="light" className="opacity-60" />
-        <div className="mx-auto max-w-2xl text-center">
+        <div className="reveal mx-auto max-w-2xl text-center">
           <h2 className="rule-label justify-center before:hidden after:hidden">What you get</h2>
           <p className="mt-3 font-display text-3xl font-extrabold leading-tight sm:text-4xl">
             <span className="text-gradient">Built for people who actually play games</span>
@@ -274,9 +287,13 @@ export default async function LandingPage() {
           </p>
         </div>
 
-        <div className="mt-11 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {FEATURES.map(({ icon: Icon, title, body }) => (
-            <div key={title} className="glass card-interactive rounded-3xl p-6">
+        <Spotlight className="mt-11 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {FEATURES.map(({ icon: Icon, title, body }, i) => (
+            <div
+              key={title}
+              className="reveal glass card-interactive spotlight-card rounded-3xl p-6"
+              style={{ ["--reveal-shift" as string]: `${(i % 3) * 14}px` }}
+            >
               <span className="mb-4 grid h-11 w-11 place-items-center rounded-2xl bg-brand-500/15 text-brand-300 ring-1 ring-brand-400/25">
                 <Icon className="h-5 w-5" />
               </span>
@@ -284,7 +301,7 @@ export default async function LandingPage() {
               <p className="mt-1.5 text-sm leading-relaxed text-ink-muted">{body}</p>
             </div>
           ))}
-        </div>
+        </Spotlight>
       </section>
 
       {/* ── EXP explainer ───────────────────────────────────────────────── */}
@@ -387,7 +404,7 @@ export default async function LandingPage() {
       <section id="ranks" className="relative mx-auto max-w-7xl scroll-mt-20 px-5 py-16 sm:px-8 lg:py-24">
         <GlyphField density="light" className="opacity-60" />
 
-        <div className="relative mx-auto max-w-2xl text-center">
+        <div className="reveal relative mx-auto max-w-2xl text-center">
           <h2 className="rule-label justify-center after:hidden">Six tiers</h2>
           <p className="mt-3 font-display text-3xl font-extrabold leading-tight sm:text-4xl">
             <span className="text-gradient">From Rookie to Legend</span>
@@ -401,7 +418,7 @@ export default async function LandingPage() {
           {RANKS.map((rank) => (
             <div
               key={rank.name}
-              className="card-interactive relative overflow-hidden rounded-3xl border p-6"
+              className="reveal card-interactive relative overflow-hidden rounded-3xl border p-6"
               style={{
                 borderColor: `${rank.accent}40`,
                 background: `linear-gradient(150deg, ${rank.accent}14, rgba(5,11,30,0.72))`,
@@ -445,7 +462,7 @@ export default async function LandingPage() {
       <section id="team" className="relative mx-auto max-w-7xl scroll-mt-20 px-5 py-16 sm:px-8">
         <GlyphField density="light" className="opacity-50" />
 
-        <div className="relative mx-auto max-w-2xl text-center">
+        <div className="reveal relative mx-auto max-w-2xl text-center">
           <h2 className="rule-label justify-center before:hidden after:hidden">Meet the devs</h2>
           <p className="mt-3 font-display text-3xl font-extrabold leading-tight sm:text-4xl">
             <span className="text-gradient">Three people who were tired of bland forums</span>
@@ -466,8 +483,8 @@ export default async function LandingPage() {
       </section>
 
       {/* ── Final CTA ───────────────────────────────────────────────────── */}
-      <section className="relative mx-auto max-w-4xl px-5 pb-24 pt-8 text-center sm:px-8">
-        <h2 className="font-display text-3xl font-extrabold leading-tight sm:text-5xl">
+      <section id="join" className="relative mx-auto max-w-4xl px-5 pb-24 pt-8 text-center sm:px-8">
+        <h2 className="reveal font-display text-3xl font-extrabold leading-tight sm:text-5xl">
           <span className="text-gradient">Your first review is worth</span>{" "}
           <span className="text-gradient-exp">{EXP_REWARDS.post_created} EXP.</span>
         </h2>

@@ -44,6 +44,12 @@ export interface StarOverride {
 
 const stars = new Map<string, StarOverride>();
 const bookmarks = new Map<string, boolean>();
+/**
+ * Posts deleted or hidden during this visit. FeedClient owns its post list in
+ * state, so router.refresh() can't take a deleted card away — this can, on
+ * every list that card appears in at once.
+ */
+const removed = new Set<number>();
 const listeners = new Set<() => void>();
 
 function emit() {
@@ -93,5 +99,19 @@ export function useBookmarkOverride(key: string): boolean | undefined {
     subscribe,
     () => bookmarks.get(key),
     () => undefined,
+  );
+}
+
+/** Takes a post out of every list currently on screen. */
+export function markPostRemoved(postId: number) {
+  removed.add(postId);
+  emit();
+}
+
+export function usePostRemoved(postId: number): boolean {
+  return useSyncExternalStore(
+    subscribe,
+    () => removed.has(postId),
+    () => false,
   );
 }
