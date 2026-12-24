@@ -253,6 +253,18 @@ html {
   -webkit-text-size-adjust: 100%;
 }
 
+/* Desktop density. Every Tailwind size here is in rem, so shrinking the root
+   font scales the whole UI the way 80% browser zoom does — without CSS `zoom`,
+   which skews pointer coordinates for the panda and the hover cards. A
+   percentage keeps the user's own browser font-size preference in play.
+   Breakpoints are unaffected: rem in media queries uses the browser default,
+   not this value. Phones and tablets keep the full size. */
+@media (min-width: 1024px) {
+  html {
+    font-size: 80%;
+  }
+}
+
 body {
   min-height: 100dvh;
   background-color: var(--color-abyss);
